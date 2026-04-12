@@ -4,6 +4,7 @@
 #include <HeadlessWiFiSettings.h>
 
 #include "GUI.h"
+#include "RadarUart.h"
 #include "defaults.h"
 #include "globals.h"
 #include "mqtt.h"
@@ -89,6 +90,7 @@ static void pirLoop() {
 }
 
 static void radarLoop() {
+    if (RadarUart::IsActive()) return;
     if (radarPin < 0) return;
     bool const detected = digitalRead(radarPin) == radarDetected;
     if (detected) lastRadarMilli = millis();

@@ -42,6 +42,7 @@ bool sendTelemetry(unsigned int totalSeen, unsigned int totalFpSeen, unsigned in
             && pub((roomsTopic + "/count_ids").c_str(), 0, true, BleFingerprintCollection::countIds.c_str())
             && Updater::SendOnline()
             && Motion::SendOnline()
+            && RadarUart::SendOnline()
             && Switch::SendOnline()
             && Button::SendOnline()
             && GUI::SendOnline()
@@ -65,6 +66,7 @@ bool sendTelemetry(unsigned int totalSeen, unsigned int totalFpSeen, unsigned in
             && Updater::SendDiscovery()
             && GUI::SendDiscovery()
             && Motion::SendDiscovery()
+            && RadarUart::SendDiscovery()
             && Switch::SendDiscovery()
             && Button::SendDiscovery()
             && Enrollment::SendDiscovery()
@@ -204,6 +206,7 @@ void setupNetwork() {
     GUI::ConnectToWifi(updating);
 
     Motion::ConnectToWifi(updating);
+    RadarUart::ConnectToWifi(updating);
     Switch::ConnectToWifi(updating);
     Button::ConnectToWifi(updating);
 
@@ -267,6 +270,7 @@ void setupNetwork() {
     Log.printf("Max Distance: %.2f\r\n", BleFingerprintCollection::maxDistance);
     GUI::SerialReport();
     Motion::SerialReport();
+    RadarUart::SerialReport();
     Switch::SerialReport();
     Button::SerialReport();
 #ifdef SENSORS
@@ -382,6 +386,8 @@ void onMqttMessage(const char *topic, const char *payload) {
         else if (Updater::Command(command, pay))
             changed = true;
         else if (Motion::Command(command, pay))
+            changed = true;
+        else if (RadarUart::Command(command, pay))
             changed = true;
         else if (Switch::Command(command, pay))
             changed = true;
@@ -632,6 +638,7 @@ void setup() {
     Updater::Setup();
     GUI::Setup(false);
     Motion::Setup();
+    RadarUart::Setup();
     Switch::Setup();
     Button::Setup();
     Battery::Setup();
@@ -680,6 +687,7 @@ void loop() {
     }
     GUI::Loop();
     Motion::Loop();
+    RadarUart::Loop();
     Switch::Loop();
     Button::Loop();
     HttpWebServer::Loop();

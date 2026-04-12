@@ -271,6 +271,59 @@
                     bind:value={$hardwareSettings.values['radar_timeout']}/>
             </label>
         </p>
+        <h4>Radar UART (LD2410):</h4>
+        <p>
+            <label>
+                UART RX pin (-1 to disable):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="-1"
+                    max="48"
+                    name="radar_uart_rx_pin"
+                    placeholder={$hardwareSettings.defaults['radar_uart_rx_pin']}
+                    bind:value={$hardwareSettings.values['radar_uart_rx_pin']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                UART TX pin (-1 to disable):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="-1"
+                    max="48"
+                    name="radar_uart_tx_pin"
+                    placeholder={$hardwareSettings.defaults['radar_uart_tx_pin']}
+                    bind:value={$hardwareSettings.values['radar_uart_tx_pin']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                Still confirm time (seconds):<br />
+                <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="60"
+                    name="still_confirm_time"
+                    placeholder={$hardwareSettings.defaults['still_confirm_time']}
+                    bind:value={$hardwareSettings.values['still_confirm_time']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                Still confirm range (cm):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    max="200"
+                    name="still_confirm_range"
+                    placeholder={$hardwareSettings.defaults['still_confirm_range']}
+                    bind:value={$hardwareSettings.values['still_confirm_range']}/>
+            </label>
+        </p>
         <h4>Switch One:</h4>
         <p>
             <label>
