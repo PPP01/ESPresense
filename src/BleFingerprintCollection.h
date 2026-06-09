@@ -16,6 +16,7 @@ struct DeviceConfig {
     String alias;
     String name;
     int8_t calRssi = NO_RSSI;
+    bool allowConnect = false;
 };
 
 namespace BleFingerprintCollection {
