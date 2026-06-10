@@ -156,6 +156,13 @@
 #define DEFAULT_PN532_POLL_MS 150
 #define DEFAULT_PN532_ABSENCE_MS 1000  // debounce before reporting tag removed
 #define DEFAULT_PN532_HEALTHCHECK_MS 30000  // liveness probe interval (anti-freeze watchdog)
+// DESFire (AES) defaults
+#define DEFAULT_PN532_DESFIRE_AID "000001"  // application id (3 bytes hex)
+#define DEFAULT_PN532_DESFIRE_KEYNO 0
+#define DEFAULT_PN532_DESFIRE_KEY "00000000000000000000000000000000"  // 16-byte AES key (set your own!)
+// Provisioning (writing keys onto tags from the UI/MQTT)
+#define DEFAULT_PN532_PROVISION_OLD_KEY "FFFFFFFFFFFF"  // Classic factory key to auth before rekeying
+#define DEFAULT_PN532_PROVISION_TIMEOUT_MS 120000        // auto-disarm provision mode after this
 
 #define DEFAULT_ARDUINO_OTA false
 #define DEFAULT_AUTO_UPDATE false

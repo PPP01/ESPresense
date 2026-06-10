@@ -460,6 +460,53 @@
                     bind:value={$hardwareSettings.values['pn532_poll_ms']}/>
             </label>
         </p>
+        <p>
+            <label>
+                DESFire application id (6 hex):<br />
+                <input
+                    type="text"
+                    name="pn532_desfire_aid"
+                    placeholder={$hardwareSettings.defaults['pn532_desfire_aid']}
+                    bind:value={$hardwareSettings.values['pn532_desfire_aid']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                DESFire key number:<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="13"
+                    name="pn532_desfire_keyno"
+                    placeholder={$hardwareSettings.defaults['pn532_desfire_keyno']}
+                    bind:value={$hardwareSettings.values['pn532_desfire_keyno']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                DESFire AES key (32 hex):<br />
+                <input
+                    type="password"
+                    name="pn532_desfire_key"
+                    bind:value={$hardwareSettings.values['pn532_desfire_key']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                Provision: Classic factory key (12 hex):<br />
+                <input
+                    type="password"
+                    name="pn532_provision_old_key"
+                    bind:value={$hardwareSettings.values['pn532_provision_old_key']}/>
+            </label>
+        </p>
+        <p>
+            <small>Provisioning (Tags mit dem eigenen Key beschreiben) wird per MQTT-Command
+            <code>espresense/rooms/&lt;id&gt;/pn532_provision/set</code> = <code>ON</code> scharf
+            geschaltet; dann Tags nacheinander auflegen, Ergebnis je Tag auf
+            <code>.../nfc_provision_result</code>. Schaltet nach Timeout automatisch ab.</small>
+        </p>
         <h4>Switch One:</h4>
         <p>
             <label>

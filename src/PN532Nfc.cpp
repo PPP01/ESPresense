@@ -4,6 +4,7 @@
 #include <SPI.h>
 #include <HeadlessWiFiSettings.h>
 
+#include "Pn532Desfire.h"
 #include "defaults.h"
 #include "globals.h"
 #include "mqtt.h"
@@ -26,12 +27,23 @@ static String keyHex = DEFAULT_PN532_KEY;
 static bool requireDataMatch = DEFAULT_PN532_REQUIRE_DATA;
 static String expectedHex = "";
 static long pollMs = DEFAULT_PN532_POLL_MS;
+static String desfireAidHex = DEFAULT_PN532_DESFIRE_AID;
+static long desfireKeyNo = DEFAULT_PN532_DESFIRE_KEYNO;
+static String desfireKeyHex = DEFAULT_PN532_DESFIRE_KEY;
+static String provisionOldKeyHex = DEFAULT_PN532_PROVISION_OLD_KEY;
 
 // Derived secrets
 static uint8_t keyBytes[6];
 static bool keyValid = false;
 static uint8_t expectedBytes[16];
 static bool expectedValid = false;
+static uint8_t desfireAid[3];
+static uint8_t desfireKeyBytes[16];
+static bool desfireKeyValid = false;
+
+// Provisioning (write keys onto tags) — transient, armed via MQTT command
+static bool provisionArmed = false;
+static unsigned long provisionUntil = 0;
 
 // State
 static bool active = false;
@@ -90,6 +102,10 @@ void ConnectToWifi(bool updating) {
     requireDataMatch = HeadlessWiFiSettings.checkbox("pn532_require_data", DEFAULT_PN532_REQUIRE_DATA, "Also require block data == expected value");
     expectedHex = HeadlessWiFiSettings.pstring("pn532_expected", "", "Expected block data (32 hex chars)");
     pollMs = HeadlessWiFiSettings.integer("pn532_poll_ms", 100, 5000, DEFAULT_PN532_POLL_MS, "PN532 poll interval (ms)");
+    desfireAidHex = HeadlessWiFiSettings.string("pn532_desfire_aid", DEFAULT_PN532_DESFIRE_AID, "DESFire application id (6 hex)");
+    desfireKeyNo = HeadlessWiFiSettings.integer("pn532_desfire_keyno", 0, 13, DEFAULT_PN532_DESFIRE_KEYNO, "DESFire key number");
+    desfireKeyHex = HeadlessWiFiSettings.pstring("pn532_desfire_key", DEFAULT_PN532_DESFIRE_KEY, "DESFire AES-128 key (32 hex)");
+    provisionOldKeyHex = HeadlessWiFiSettings.pstring("pn532_provision_old_key", DEFAULT_PN532_PROVISION_OLD_KEY, "Classic factory key for provisioning (12 hex)");
 }
 
 void SerialReport() {
@@ -105,6 +121,10 @@ void Setup() {
 
     keyValid = hextostr(keyHex, keyBytes, 6);
     expectedValid = hextostr(expectedHex, expectedBytes, 16);
+    if (!hextostr(desfireAidHex, desfireAid, 3)) {
+        desfireAid[0] = 0x00; desfireAid[1] = 0x00; desfireAid[2] = 0x01;
+    }
+    desfireKeyValid = hextostr(desfireKeyHex, desfireKeyBytes, 16);
 
     if (resetPin >= 0) {
         pinMode(resetPin, OUTPUT);
@@ -135,6 +155,8 @@ void Setup() {
     }
     if (mode == 0 && !keyValid)
         Log.println("PN532: WARNING - Classic key invalid (need 12 hex chars), authorization will fail");
+    if (mode == 1 && !desfireKeyValid)
+        Log.println("PN532: WARNING - DESFire key invalid (need 32 hex chars), authorization will fail");
 }
 
 // Full MIFARE Classic authorization: authenticate the configured sector with the
@@ -154,23 +176,53 @@ static bool classicAuthorize(uint8_t* uid, uint8_t uidLen) {
     return memcmp(data, expectedBytes, 16) == 0;
 }
 
-// === DESFire AES authentication extension point (Phase 2) ===
-// TODO: full 3-pass AES authentication (cmd 0xAA) via nfc->inDataExchange():
-//   SelectApplication (0x5A) -> AuthenticateAES (0xAA, keyNo) -> receive enc(RndB),
-//   AES-128-CBC decrypt + rotate (mbedTLS), return enc(RndA + RndB'), verify session
-//   key and CMAC. Transport/wrapping reference: androidcrypto tutorials; crypto: NXP AN12343.
-// EV3 ships with an all-zero DES PICC master key; "secure" requires creating an AES
-// application with your own key (personalization) first.
-// Until implemented, DESFire mode reports UID/presence only (NOT cryptographically authorized).
-static bool desfireAuthorizeStub(uint8_t* uid, uint8_t uidLen) {
+// DESFire EV3 AES authorization: prove the tag knows the configured AES key.
+// (Implementation in Pn532Desfire — UNTESTED until EV3 tags are available.)
+static bool desfireAuthorize(uint8_t* uid, uint8_t uidLen) {
     (void)uid;
     (void)uidLen;
-    static bool warned = false;
-    if (!warned) {
-        Log.println("PN532: DESFire mode = UID detection only (AES auth not yet implemented)");
-        warned = true;
+    if (!desfireKeyValid) return false;
+    return Pn532Desfire::authenticateAES(*nfc, desfireAid, (uint8_t)desfireKeyNo, desfireKeyBytes);
+}
+
+// Provision a MIFARE Classic tag: authenticate the sector trailer with the factory key
+// and rewrite it so the tag carries the reader's configured key (Key A and B), keeping
+// the safe transport access bits (FF 07 80) so it stays re-keyable. Returns true on
+// success (verified by re-authenticating with the new key).
+static bool provisionClassic(uint8_t* uid, uint8_t uidLen) {
+    if (!keyValid) return false;  // need a target key configured
+    uint8_t oldKey[6];
+    if (!hextostr(provisionOldKeyHex, oldKey, 6)) return false;
+
+    uint32_t trailer = (sector < 32) ? (uint32_t)(sector * 4 + 3)
+                                     : (uint32_t)(128 + (sector - 32) * 16 + 15);
+
+    // Authenticate the trailer with the current Key A (factory/old key).
+    if (!nfc->mifareclassic_AuthenticateBlock(uid, uidLen, trailer, 0, oldKey)) return false;
+
+    uint8_t block[16];
+    memcpy(block, keyBytes, 6);   // Key A = configured key
+    block[6] = 0xFF;
+    block[7] = 0x07;
+    block[8] = 0x80;              // transport access bits (reversible) — do NOT change
+    block[9] = 0x69;             // GPB
+    memcpy(block + 10, keyBytes, 6);  // Key B = configured key
+    if (!nfc->mifareclassic_WriteDataBlock(trailer, block)) return false;
+
+    // Verify: re-select the card and authenticate the trailer with the new key.
+    uint8_t u2[7];
+    uint8_t l2 = 0;
+    if (!nfc->readPassiveTargetID(PN532_MIFARE_ISO14443A, u2, &l2, 100)) return false;
+    return nfc->mifareclassic_AuthenticateBlock(u2, l2, trailer, 0, keyBytes);
+}
+
+// Provision the presented tag according to the configured mode. Returns true on success.
+static bool provisionTag(uint8_t* uid, uint8_t uidLen) {
+    if (mode == 1) {
+        if (!desfireKeyValid) return false;
+        return Pn532Desfire::provision(*nfc, desfireAid, (uint8_t)desfireKeyNo, desfireKeyBytes);
     }
-    return false;
+    return provisionClassic(uid, uidLen);
 }
 
 // Switch the PN532 RF field off (RFConfiguration). The next readPassiveTargetID
@@ -228,6 +280,13 @@ void Loop() {
 
     if (!healthy) return;  // skip reads until a full reinit has succeeded
 
+    // Auto-disarm provisioning after its timeout.
+    if (provisionArmed && now > provisionUntil) {
+        provisionArmed = false;
+        pub((roomsTopic + "/nfc_provision").c_str(), 0, true, "OFF");
+        Log.println("PN532: provision mode timed out");
+    }
+
     if (now - lastPoll < (unsigned long)pollMs) return;
     lastPoll = now;
 
@@ -253,9 +312,18 @@ void Loop() {
                                                 : "ISO14443A";
             pub((roomsTopic + "/nfc_tag_type").c_str(), 0, true, tagType);
 
-            // Authenticate once per new tag; cached while the same tag stays in field.
-            cachedAuth = (mode == 1) ? desfireAuthorizeStub(uid, uidLen)
-                                     : classicAuthorize(uid, uidLen);
+            if (provisionArmed) {
+                // Write the configured key onto the tag instead of authenticating.
+                bool ok = provisionTag(uid, uidLen);
+                String res = (ok ? String("ok:") : String("fail:")) + uidStr;
+                pub((roomsTopic + "/nfc_provision_result").c_str(), 0, true, res.c_str());
+                Log.println("PN532: provision " + res);
+                cachedAuth = false;  // re-evaluated next time the tag is presented
+            } else {
+                // Authenticate once per new tag; cached while the same tag stays in field.
+                cachedAuth = (mode == 1) ? desfireAuthorize(uid, uidLen)
+                                         : classicAuthorize(uid, uidLen);
+            }
         }
         publishBinary("nfc_authorized", cachedAuth, lastAuth);
     } else {
@@ -279,6 +347,7 @@ bool SendDiscovery() {
     if (!sendBinarySensorDiscovery("Nfc Present", EC_NONE, "occupancy")) return false;
     if (!sendBinarySensorDiscovery("Nfc Authorized", EC_NONE, "lock")) return false;
     if (!sendSensorDiscovery("Nfc Tag Type", EC_DIAGNOSTIC)) return false;
+    if (!sendSensorDiscovery("Nfc Provision Result", EC_DIAGNOSTIC)) return false;
 
     return true;
 }
@@ -308,6 +377,14 @@ bool Command(String& command, String& pay) {
     } else if (command == "pn532_poll_ms") {
         pollMs = pay.toInt();
         spurt("/pn532_poll_ms", pay);
+    } else if (command == "pn532_provision") {
+        // Arm/disarm tag provisioning (transient, not persisted). Each tag presented
+        // while armed is rewritten with the configured key; results on nfc_provision_result.
+        bool on = (pay == "ON" || pay == "on" || pay == "1" || pay == "true");
+        provisionArmed = on;
+        provisionUntil = millis() + DEFAULT_PN532_PROVISION_TIMEOUT_MS;
+        pub((roomsTopic + "/nfc_provision").c_str(), 0, true, on ? "ON" : "OFF");
+        Log.println(on ? "PN532: provision mode ARMED" : "PN532: provision mode off");
     } else {
         return false;
     }

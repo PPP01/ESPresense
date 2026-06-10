@@ -3,11 +3,11 @@
  *
  * Compressed Size Summary:
  * ui_app_immutable_assets_css: 25.148 bytes
- * ui_html: 4.515 bytes
- * ui_app_immutable_entry_js: 68.545 bytes
+ * ui_html: 4.537 bytes
+ * ui_app_immutable_entry_js: 68.974 bytes
  * ui_app_immutable_nodes_js: 590 bytes
  * ui_svg: 456 bytes
- * Total: 99.254 bytes
+ * Total: 99.705 bytes
  */
 
 #pragma once
@@ -22,16 +22,16 @@
 inline void setupRoutes(AsyncWebServer* server) {
     server->on("/app/immutable/assets/internal.DJlzcx4I.css", HTTP_GET, serveAppImmutableAssetsInternalDJlzcx4ICss);
     server->on("/app/immutable/assets/start.DJlzcx4I.css", HTTP_GET, serveAppImmutableAssetsStartDJlzcx4ICss);
-    server->on("/app/immutable/entry/app.bpQVc7t0.js", HTTP_GET, serveAppImmutableEntryAppBpQVc7t0Js);
-    server->on("/app/immutable/entry/start.DvVOSSbl.js", HTTP_GET, serveAppImmutableEntryStartDvVosSblJs);
-    server->on("/app/immutable/nodes/0.C0UgIGJn.js", HTTP_GET, serveAppImmutableNodes_0C0UgIgJnJs);
-    server->on("/app/immutable/nodes/1.CrB4J0pQ.js", HTTP_GET, serveAppImmutableNodes_1CrB4J0pQJs);
-    server->on("/app/immutable/nodes/2.BFRF-esz.js", HTTP_GET, serveAppImmutableNodes_2BfrfEszJs);
-    server->on("/app/immutable/nodes/3.FFOvA3Kl.js", HTTP_GET, serveAppImmutableNodes_3FfOvA3KlJs);
-    server->on("/app/immutable/nodes/4.Cd4M9tXV.js", HTTP_GET, serveAppImmutableNodes_4Cd4M9tXvJs);
-    server->on("/app/immutable/nodes/5.BrgQwicw.js", HTTP_GET, serveAppImmutableNodes_5BrgQwicwJs);
-    server->on("/app/immutable/nodes/6.giwk4NUp.js", HTTP_GET, serveAppImmutableNodes_6Giwk4NUpJs);
-    server->on("/app/immutable/nodes/7.CVixdkXQ.js", HTTP_GET, serveAppImmutableNodes_7CVixdkXqJs);
+    server->on("/app/immutable/entry/app.BVRCPMkN.js", HTTP_GET, serveAppImmutableEntryAppBvrcpMkNJs);
+    server->on("/app/immutable/entry/start.EAfxPULf.js", HTTP_GET, serveAppImmutableEntryStartEAfxPuLfJs);
+    server->on("/app/immutable/nodes/0.BjnHUKgV.js", HTTP_GET, serveAppImmutableNodes_0BjnHuKgVJs);
+    server->on("/app/immutable/nodes/1.CJCX9t3X.js", HTTP_GET, serveAppImmutableNodes_1Cjcx9t3XJs);
+    server->on("/app/immutable/nodes/2.DfHgXUxh.js", HTTP_GET, serveAppImmutableNodes_2DfHgXUxhJs);
+    server->on("/app/immutable/nodes/3.CTOM1Rdz.js", HTTP_GET, serveAppImmutableNodes_3Ctom1RdzJs);
+    server->on("/app/immutable/nodes/4.Bb9Sfu3x.js", HTTP_GET, serveAppImmutableNodes_4Bb9Sfu3xJs);
+    server->on("/app/immutable/nodes/5.BfwqD9g0.js", HTTP_GET, serveAppImmutableNodes_5BfwqD9g0Js);
+    server->on("/app/immutable/nodes/6.D_FJzvud.js", HTTP_GET, serveAppImmutableNodes_6DFJzvudJs);
+    server->on("/app/immutable/nodes/7.gHx65XZd.js", HTTP_GET, serveAppImmutableNodes_7GHx65XZdJs);
     server->on("/favicon.svg", HTTP_GET, serveFaviconSvg);
     // HTML routes
     server->on("/devices", HTTP_GET, serveDevicesHtml);
