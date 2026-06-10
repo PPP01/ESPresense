@@ -44,6 +44,7 @@ bool sendTelemetry(unsigned int totalSeen, unsigned int totalFpSeen, unsigned in
             && Updater::SendOnline()
             && Motion::SendOnline()
             && RadarUart::SendOnline()
+            && PN532Nfc::SendOnline()
             && Switch::SendOnline()
             && Button::SendOnline()
             && GUI::SendOnline()
@@ -68,6 +69,7 @@ bool sendTelemetry(unsigned int totalSeen, unsigned int totalFpSeen, unsigned in
             && GUI::SendDiscovery()
             && Motion::SendDiscovery()
             && RadarUart::SendDiscovery()
+            && PN532Nfc::SendDiscovery()
             && Switch::SendDiscovery()
             && Button::SendDiscovery()
             && Enrollment::SendDiscovery()
@@ -208,6 +210,7 @@ void setupNetwork() {
 
     Motion::ConnectToWifi(updating);
     RadarUart::ConnectToWifi(updating);
+    PN532Nfc::ConnectToWifi(updating);
     Switch::ConnectToWifi(updating);
     Button::ConnectToWifi(updating);
 
@@ -273,6 +276,7 @@ void setupNetwork() {
     GUI::SerialReport();
     Motion::SerialReport();
     RadarUart::SerialReport();
+    PN532Nfc::SerialReport();
     Switch::SerialReport();
     Button::SerialReport();
 #ifdef SENSORS
@@ -390,6 +394,8 @@ void onMqttMessage(const char *topic, const char *payload) {
         else if (Motion::Command(command, pay))
             changed = true;
         else if (RadarUart::Command(command, pay))
+            changed = true;
+        else if (PN532Nfc::Command(command, pay))
             changed = true;
         else if (Switch::Command(command, pay))
             changed = true;
@@ -641,6 +647,7 @@ void setup() {
     GUI::Setup(false);
     Motion::Setup();
     RadarUart::Setup();
+    PN532Nfc::Setup();
     Switch::Setup();
     Button::Setup();
     Battery::Setup();
@@ -690,6 +697,7 @@ void loop() {
     GUI::Loop();
     Motion::Loop();
     RadarUart::Loop();
+    PN532Nfc::Loop();
     Switch::Loop();
     Button::Loop();
     HttpWebServer::Loop();

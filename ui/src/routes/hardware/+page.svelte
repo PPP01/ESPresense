@@ -324,6 +324,129 @@
                     bind:value={$hardwareSettings.values['still_confirm_range']}/>
             </label>
         </p>
+        <h4>PN532 NFC (SPI):</h4>
+        <p>
+            <label>
+                Tag mode:<br />
+                <select name="pn532_mode" bind:value={$hardwareSettings.values['pn532_mode']}>
+                    <option disabled selected hidden>MIFARE Classic</option>
+                    <option value="0">MIFARE Classic</option>
+                    <option value="1">MIFARE DESFire</option>
+                </select>
+            </label>
+        </p>
+        <p>
+            <label>
+                SPI SCK pin (-1 to disable):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="-1"
+                    max="48"
+                    name="pn532_spi_sck"
+                    placeholder={$hardwareSettings.defaults['pn532_spi_sck']}
+                    bind:value={$hardwareSettings.values['pn532_spi_sck']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                SPI MISO pin (input-only pin ok, -1 to disable):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="-1"
+                    max="48"
+                    name="pn532_spi_miso"
+                    placeholder={$hardwareSettings.defaults['pn532_spi_miso']}
+                    bind:value={$hardwareSettings.values['pn532_spi_miso']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                SPI MOSI pin (-1 to disable):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="-1"
+                    max="48"
+                    name="pn532_spi_mosi"
+                    placeholder={$hardwareSettings.defaults['pn532_spi_mosi']}
+                    bind:value={$hardwareSettings.values['pn532_spi_mosi']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                SPI SS/CS pin (-1 to disable):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="-1"
+                    max="48"
+                    name="pn532_spi_ss"
+                    placeholder={$hardwareSettings.defaults['pn532_spi_ss']}
+                    bind:value={$hardwareSettings.values['pn532_spi_ss']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                Classic key type:<br />
+                <select name="pn532_key_type" bind:value={$hardwareSettings.values['pn532_key_type']}>
+                    <option disabled selected hidden>Key A</option>
+                    <option value="0">Key A</option>
+                    <option value="1">Key B</option>
+                </select>
+            </label>
+        </p>
+        <p>
+            <label>
+                Classic sector to authenticate (0-39):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="39"
+                    name="pn532_sector"
+                    placeholder={$hardwareSettings.defaults['pn532_sector']}
+                    bind:value={$hardwareSettings.values['pn532_sector']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                Classic key (12 hex chars - Crypto1 is weak, set your own):<br />
+                <input
+                    type="password"
+                    name="pn532_key"
+                    bind:value={$hardwareSettings.values['pn532_key']}/>
+            </label>
+        </p>
+        <p>
+            <label class="flex items-center space-x-2">
+                <input type="checkbox" name="pn532_require_data" bind:checked={$hardwareSettings.values['pn532_require_data']}/>
+                <span>Also require block data == expected value (default: &#x2610;)</span>
+            </label>
+        </p>
+        <p>
+            <label>
+                Expected block data (32 hex chars):<br />
+                <input
+                    type="password"
+                    name="pn532_expected"
+                    bind:value={$hardwareSettings.values['pn532_expected']}/>
+            </label>
+        </p>
+        <p>
+            <label>
+                PN532 poll interval (ms):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="100"
+                    max="5000"
+                    name="pn532_poll_ms"
+                    placeholder={$hardwareSettings.defaults['pn532_poll_ms']}
+                    bind:value={$hardwareSettings.values['pn532_poll_ms']}/>
+            </label>
+        </p>
         <h4>Switch One:</h4>
         <p>
             <label>

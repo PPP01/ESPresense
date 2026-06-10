@@ -4,7 +4,9 @@
       "Bash(npm run build:*)",
       "Bash(gh pr:*)",
       "Bash(gh api:*)",
-      "Bash(gh issue:*)"
+      "Bash(gh issue:*)",
+      "Bash(pio run:*)",
+      "PowerShell(\"PN532Nfc.cpp.o: \" + \\(Test-Path .pio/build/esp32/src/PN532Nfc.cpp.o\\); \"Adafruit_PN532 lib obj: \" + \\(Test-Path \".pio/build/esp32/libdeps/esp32/Adafruit PN532\"\\); Get-ChildItem .pio/libdeps/esp32 -Directory | Where-Object Name -match 'PN532|BusIO' | Select-Object Name)"
     ],
     "deny": [],
     "ask": [

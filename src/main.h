@@ -20,6 +20,7 @@
 #include "HttpWebServer.h"
 #include "Motion.h"
 #include "RadarUart.h"
+#include "PN532Nfc.h"
 #include "Switch.h"
 #include "Button.h"
 #include "MultiNetwork.h"
