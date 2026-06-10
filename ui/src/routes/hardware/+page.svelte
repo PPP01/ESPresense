@@ -389,6 +389,19 @@
         </p>
         <p>
             <label>
+                RSTPDN reset pin (-1 if not wired):<br />
+                <input
+                    type="number"
+                    step="1"
+                    min="-1"
+                    max="48"
+                    name="pn532_reset_pin"
+                    placeholder={$hardwareSettings.defaults['pn532_reset_pin']}
+                    bind:value={$hardwareSettings.values['pn532_reset_pin']}/>
+            </label>
+        </p>
+        <p>
+            <label>
                 Classic key type:<br />
                 <select name="pn532_key_type" bind:value={$hardwareSettings.values['pn532_key_type']}>
                     <option disabled selected hidden>Key A</option>

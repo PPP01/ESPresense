@@ -147,6 +147,7 @@
 #define DEFAULT_PN532_SPI_MISO -1
 #define DEFAULT_PN532_SPI_MOSI -1
 #define DEFAULT_PN532_SPI_SS -1
+#define DEFAULT_PN532_RESET_PIN -1    // RSTPDN hard-reset pin (-1 = software-only recovery)
 #define DEFAULT_PN532_MODE 0          // 0 = MIFARE Classic, 1 = MIFARE DESFire
 #define DEFAULT_PN532_KEY_TYPE 0      // 0 = Key A, 1 = Key B
 #define DEFAULT_PN532_SECTOR 1        // avoid sector 0 (manufacturer block)
@@ -154,6 +155,7 @@
 #define DEFAULT_PN532_REQUIRE_DATA false
 #define DEFAULT_PN532_POLL_MS 150
 #define DEFAULT_PN532_ABSENCE_MS 1000  // debounce before reporting tag removed
+#define DEFAULT_PN532_HEALTHCHECK_MS 30000  // liveness probe interval (anti-freeze watchdog)
 
 #define DEFAULT_ARDUINO_OTA false
 #define DEFAULT_AUTO_UPDATE false

@@ -18,6 +18,7 @@ static int8_t sckPin = DEFAULT_PN532_SPI_SCK;
 static int8_t misoPin = DEFAULT_PN532_SPI_MISO;
 static int8_t mosiPin = DEFAULT_PN532_SPI_MOSI;
 static int8_t ssPin = DEFAULT_PN532_SPI_SS;
+static int8_t resetPin = DEFAULT_PN532_RESET_PIN;  // RSTPDN, -1 = software-only recovery
 static long mode = DEFAULT_PN532_MODE;          // 0 = MIFARE Classic, 1 = MIFARE DESFire
 static long keyType = DEFAULT_PN532_KEY_TYPE;   // 0 = Key A, 1 = Key B
 static long sector = DEFAULT_PN532_SECTOR;
@@ -37,6 +38,9 @@ static bool active = false;
 static bool online = false;
 static unsigned long lastPoll = 0;
 static unsigned long lastSeen = 0;
+static unsigned long lastHealthMillis = 0;
+static uint8_t healthFails = 0;  // consecutive failed liveness probes (debounce)
+static bool healthy = true;      // false after a detected freeze until a full reinit succeeds
 static bool cachedAuth = false;
 
 // Last published values (change detection)
@@ -44,6 +48,7 @@ static uint8_t lastUidBytes[7];
 static uint8_t lastUidLen = 0;
 static int8_t lastPresent = -1;
 static int8_t lastAuth = -1;
+static int8_t lastReader = -1;  // change-detection for the nfc_reader (ready) flag
 
 static void publishBinary(const char* suffix, bool value, int8_t& last) {
     int8_t v = value ? 1 : 0;
@@ -52,11 +57,32 @@ static void publishBinary(const char* suffix, bool value, int8_t& last) {
     pub((roomsTopic + "/" + suffix).c_str(), 0, true, value ? "ON" : "OFF");
 }
 
+// Hard-reset the PN532 via its RSTPDN line (active low). No-op if not wired.
+static void pulseReset() {
+    if (resetPin < 0) return;
+    digitalWrite(resetPin, LOW);
+    delay(20);
+    digitalWrite(resetPin, HIGH);
+    delay(50);  // give the module time to boot after reset release
+}
+
+// Read the firmware version with a few retries (the PN532 needs a moment after
+// power-up / reset before it answers). Returns 0 if it never responds.
+static uint32_t probeFirmware() {
+    uint32_t ver = 0;
+    for (int i = 0; i < 3 && !ver; i++) {
+        ver = nfc->getFirmwareVersion();
+        if (!ver) delay(50);
+    }
+    return ver;
+}
+
 void ConnectToWifi(bool updating) {
     sckPin = HeadlessWiFiSettings.integer("pn532_spi_sck", -1, 48, DEFAULT_PN532_SPI_SCK, "PN532 SPI SCK pin (-1 to disable)");
     misoPin = HeadlessWiFiSettings.integer("pn532_spi_miso", -1, 48, DEFAULT_PN532_SPI_MISO, "PN532 SPI MISO pin (input-only pin ok)");
     mosiPin = HeadlessWiFiSettings.integer("pn532_spi_mosi", -1, 48, DEFAULT_PN532_SPI_MOSI, "PN532 SPI MOSI pin");
     ssPin = HeadlessWiFiSettings.integer("pn532_spi_ss", -1, 48, DEFAULT_PN532_SPI_SS, "PN532 SPI SS/CS pin");
+    resetPin = HeadlessWiFiSettings.integer("pn532_reset_pin", -1, 48, DEFAULT_PN532_RESET_PIN, "PN532 RSTPDN reset pin (-1 if not wired)");
     mode = HeadlessWiFiSettings.dropdown("pn532_mode", {"MIFARE Classic", "MIFARE DESFire"}, DEFAULT_PN532_MODE, "PN532 tag mode");
     keyType = HeadlessWiFiSettings.dropdown("pn532_key_type", {"Key A", "Key B"}, DEFAULT_PN532_KEY_TYPE, "Classic key type");
     sector = HeadlessWiFiSettings.integer("pn532_sector", 0, 39, DEFAULT_PN532_SECTOR, "Classic sector to authenticate");
@@ -69,7 +95,7 @@ void ConnectToWifi(bool updating) {
 void SerialReport() {
     Log.print("PN532 NFC:    ");
     if (sckPin >= 0 && misoPin >= 0 && mosiPin >= 0 && ssPin >= 0)
-        Log.println(String(mode == 0 ? "MIFARE Classic" : "DESFire") + " (SCK=" + String(sckPin) + " MISO=" + String(misoPin) + " MOSI=" + String(mosiPin) + " SS=" + String(ssPin) + ")");
+        Log.println(String(mode == 0 ? "MIFARE Classic" : "DESFire") + " (SCK=" + String(sckPin) + " MISO=" + String(misoPin) + " MOSI=" + String(mosiPin) + " SS=" + String(ssPin) + " RST=" + String(resetPin) + ")");
     else
         Log.println("disabled");
 }
@@ -80,24 +106,33 @@ void Setup() {
     keyValid = hextostr(keyHex, keyBytes, 6);
     expectedValid = hextostr(expectedHex, expectedBytes, 16);
 
+    if (resetPin >= 0) {
+        pinMode(resetPin, OUTPUT);
+        // Hard-reset the module on boot. An ESP reset alone does NOT reset the PN532
+        // (its 3V3 stays up), so without this it keeps its stale state and needs a
+        // manual power-cycle after each flash/reboot. The reset + generous settle
+        // (pulseReset) + retries (probeFirmware) make detection reliable.
+        pulseReset();
+    }
+
     nfc = new Adafruit_PN532((uint8_t)sckPin, (uint8_t)misoPin, (uint8_t)mosiPin, (uint8_t)ssPin);
     nfc->begin();
+    active = true;  // configured; the watchdog keeps trying until the chip is ready
 
-    uint32_t ver = nfc->getFirmwareVersion();
-    if (!ver) {
-        Log.println("PN532: not found on SPI");
-        delete nfc;
-        nfc = nullptr;
-        return;
+    uint32_t ver = probeFirmware();
+    if (ver) {
+        nfc->SAMConfig();
+        // Bound the PN532's internal passive-activation retries so readPassiveTargetID
+        // returns promptly and stays in sync with our polling. With the default (infinite)
+        // retries the reader keeps working internally after the host has timed out, which
+        // desyncs the two and makes a held tag flicker present ON/OFF.
+        nfc->setPassiveActivationRetries(0x02);
+        healthy = true;
+        Log.printf("PN532: found (fw 0x%08lx)\r\n", (unsigned long)ver);
+    } else {
+        healthy = false;  // not ready yet -> watchdog will hard-reset + retry
+        Log.println("PN532: not found on SPI - watchdog will keep retrying");
     }
-    nfc->SAMConfig();
-    // Bound the PN532's internal passive-activation retries so readPassiveTargetID
-    // returns promptly and stays in sync with our polling. With the default (infinite)
-    // retries the reader keeps working internally after the host has timed out, which
-    // desyncs the two and makes a held tag flicker present ON/OFF.
-    nfc->setPassiveActivationRetries(0x02);
-    active = true;
-    Log.printf("PN532: found (fw 0x%08lx)\r\n", (unsigned long)ver);
     if (mode == 0 && !keyValid)
         Log.println("PN532: WARNING - Classic key invalid (need 12 hex chars), authorization will fail");
 }
@@ -138,10 +173,61 @@ static bool desfireAuthorizeStub(uint8_t* uid, uint8_t uidLen) {
     return false;
 }
 
+// Switch the PN532 RF field off (RFConfiguration). The next readPassiveTargetID
+// turns it back on automatically; keeping it off between idle polls saves power.
+static void powerDownField() {
+    uint8_t cmd[] = {0x32, 0x01, 0x00};
+    nfc->sendCommandCheckAck(cmd, sizeof(cmd));
+}
+
+// Recover an unresponsive PN532: hard-reset via RSTPDN if wired, then re-init.
+static bool reinitReader() {
+    pulseReset();
+    nfc->begin();
+    if (!probeFirmware()) return false;
+    nfc->SAMConfig();
+    nfc->setPassiveActivationRetries(0x02);
+    return true;
+}
+
 void Loop() {
     if (!active) return;
 
     unsigned long now = millis();
+
+    // Anti-freeze watchdog. When healthy, probe liveness periodically and flag a
+    // freeze after two consecutive failures. When unhealthy, attempt a FULL reinit
+    // (hard reset + begin + SAMConfig) each interval; only a complete reinit clears
+    // the flag, so a chip that was reset but not yet reconfigured never reads stale.
+    // When healthy, probe at the normal interval; when down, retry recovery faster.
+    unsigned long interval = healthy ? DEFAULT_PN532_HEALTHCHECK_MS : 5000;
+    if (now - lastHealthMillis >= interval) {
+        lastHealthMillis = now;
+        if (healthy) {
+            if (!nfc->getFirmwareVersion()) {
+                if (++healthFails >= 2) {
+                    healthy = false;
+                    healthFails = 0;
+                    Log.println("PN532: unresponsive");
+                    publishBinary("nfc_reader", false, lastReader);
+                }
+            } else {
+                healthFails = 0;
+            }
+        } else {
+            Log.println("PN532: reinitializing...");
+            if (reinitReader()) {
+                healthy = true;
+                Log.println("PN532: recovered");
+                publishBinary("nfc_reader", true, lastReader);
+            } else {
+                Log.println("PN532: recovery failed, will retry");
+            }
+        }
+    }
+
+    if (!healthy) return;  // skip reads until a full reinit has succeeded
+
     if (now - lastPoll < (unsigned long)pollMs) return;
     lastPoll = now;
 
@@ -172,18 +258,23 @@ void Loop() {
                                      : classicAuthorize(uid, uidLen);
         }
         publishBinary("nfc_authorized", cachedAuth, lastAuth);
-    } else if (lastPresent == 1 && (now - lastSeen) > DEFAULT_PN532_ABSENCE_MS) {
-        // Debounced removal: drop presence/authorization and force re-auth on next tag.
-        publishBinary("nfc_present", false, lastPresent);
-        publishBinary("nfc_authorized", false, lastAuth);
-        cachedAuth = false;
-        lastUidLen = 0;
+    } else {
+        // Idle: power down the RF field until the next poll re-enables it (saves power).
+        powerDownField();
+        if (lastPresent == 1 && (now - lastSeen) > DEFAULT_PN532_ABSENCE_MS) {
+            // Debounced removal: drop presence/authorization and force re-auth on next tag.
+            publishBinary("nfc_present", false, lastPresent);
+            publishBinary("nfc_authorized", false, lastAuth);
+            cachedAuth = false;
+            lastUidLen = 0;
+        }
     }
 }
 
 bool SendDiscovery() {
     if (!active) return true;
 
+    if (!sendBinarySensorDiscovery("Nfc Reader", EC_DIAGNOSTIC, "connectivity")) return false;
     if (!sendSensorDiscovery("Nfc Uid", EC_DIAGNOSTIC)) return false;
     if (!sendBinarySensorDiscovery("Nfc Present", EC_NONE, "occupancy")) return false;
     if (!sendBinarySensorDiscovery("Nfc Authorized", EC_NONE, "lock")) return false;
@@ -196,6 +287,8 @@ bool SendOnline() {
     if (!active) return true;
     if (online) return true;
 
+    if (!pub((roomsTopic + "/nfc_reader").c_str(), 0, true, healthy ? "ON" : "OFF")) return false;
+    lastReader = healthy ? 1 : 0;
     if (!pub((roomsTopic + "/pn532_mode").c_str(), 0, true, String(mode).c_str())) return false;
     if (!pub((roomsTopic + "/pn532_sector").c_str(), 0, true, String(sector).c_str())) return false;
     if (!pub((roomsTopic + "/pn532_poll_ms").c_str(), 0, true, String(pollMs).c_str())) return false;
